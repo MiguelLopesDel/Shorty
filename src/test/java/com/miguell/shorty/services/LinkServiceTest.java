@@ -44,10 +44,23 @@ class LinkServiceTest {
     }
 
     @Test
-    void getOriginalUrlThrowsWhenMissing() {
+    void resolveAndCountThrowsWhenMissing() {
         when(repository.findByShortCode("missing")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.getOriginalUrl("missing"))
+        assertThatThrownBy(() -> service.resolveAndCount("missing"))
                 .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    @Test
+    void resolveAndCountIncrementsAccessCount() {
+        Link link = new Link();
+        link.setOriginalUrl("https://example.com");
+        link.setShortCode("abc12345");
+        when(repository.findByShortCode("abc12345")).thenReturn(Optional.of(link));
+
+        String url = service.resolveAndCount("abc12345");
+
+        assertThat(url).isEqualTo("https://example.com");
+        verify(repository).incrementAccessCount("abc12345");
     }
 }

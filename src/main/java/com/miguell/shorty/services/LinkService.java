@@ -6,6 +6,7 @@ import jakarta.persistence.EntityNotFoundException;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LinkService {
@@ -35,9 +36,17 @@ public class LinkService {
         throw new IllegalStateException("Could not generate a unique short code after " + MAX_ATTEMPTS + " attempts");
     }
 
-    public String getOriginalUrl(String shortCode) {
+    @Transactional
+    public String resolveAndCount(String shortCode) {
+        Link link = linkRepository.findByShortCode(shortCode)
+                .orElseThrow(() -> new EntityNotFoundException("Link não encontrado"));
+        // Atomic DB-side increment: safe under concurrent redirects.
+        linkRepository.incrementAccessCount(shortCode);
+        return link.getOriginalUrl();
+    }
+
+    public Link getByShortCode(String shortCode) {
         return linkRepository.findByShortCode(shortCode)
-                .map(Link::getOriginalUrl)
                 .orElseThrow(() -> new EntityNotFoundException("Link não encontrado"));
     }
 }
