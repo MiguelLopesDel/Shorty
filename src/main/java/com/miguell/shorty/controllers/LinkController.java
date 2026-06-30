@@ -1,31 +1,46 @@
 package com.miguell.shorty.controllers;
 
 import com.miguell.shorty.dtos.CreateLinkRequest;
+import com.miguell.shorty.dtos.CreateLinkResponse;
 import com.miguell.shorty.entities.Link;
 import com.miguell.shorty.services.LinkService;
-import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
+
+import java.net.URI;
 
 @RestController
 @RequestMapping("/")
 public class LinkController {
 
-    private final LinkService service;
     private final LinkService linkService;
 
-    public LinkController(LinkService service, LinkService linkService) {
-        this.service = service;
+    public LinkController(LinkService linkService) {
         this.linkService = linkService;
     }
 
     @PostMapping("/shorten")
-    public ResponseEntity<String> createShortLink(@RequestBody CreateLinkRequest request, HttpServletRequest servletRequest){
+    public ResponseEntity<CreateLinkResponse> createShortLink(@Valid @RequestBody CreateLinkRequest request) {
         Link shortLink = linkService.createShortLink(request.url());
 
-//        servletRequest
+        // Build the absolute short URL based on the incoming request's base path
+        String shortUrl = ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/{shortCode}")
+                .buildAndExpand(shortLink.getShortCode())
+                .toUriString();
+
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new CreateLinkResponse(shortLink.getShortCode(), shortUrl, shortLink.getOriginalUrl()));
+    }
+
+    @GetMapping("/{shortCode}")
+    public ResponseEntity<Void> redirect(@PathVariable String shortCode) {
+        String originalUrl = linkService.getOriginalUrl(shortCode);
+        return ResponseEntity.status(HttpStatus.FOUND)
+                .location(URI.create(originalUrl))
+                .build();
     }
 }

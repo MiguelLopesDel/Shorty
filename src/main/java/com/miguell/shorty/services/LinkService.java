@@ -19,7 +19,7 @@ public class LinkService {
         String shortCode;
 
         do {
-            shortCode = RandomStringUtils.insecure().next(8);
+            shortCode = RandomStringUtils.insecure().nextAlphanumeric(8);
         } while (linkRepository.findByShortCode(shortCode).isPresent());
 
         Link link = new Link();
