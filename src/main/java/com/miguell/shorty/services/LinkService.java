@@ -4,10 +4,14 @@ import com.miguell.shorty.entities.Link;
 import com.miguell.shorty.repositories.LinkRepository;
 import jakarta.persistence.EntityNotFoundException;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 @Service
 public class LinkService {
+
+    private static final int SHORT_CODE_LENGTH = 8;
+    private static final int MAX_ATTEMPTS = 5;
 
     private final LinkRepository linkRepository;
 
@@ -16,19 +20,24 @@ public class LinkService {
     }
 
     public Link createShortLink(String originalUrl) {
-        String shortCode;
-
-        do {
-            shortCode = RandomStringUtils.insecure().nextAlphanumeric(8);
-        } while (linkRepository.findByShortCode(shortCode).isPresent());
-
-        Link link = new Link();
-        link.setOriginalUrl(originalUrl);
-        link.setShortCode(shortCode);
-        return linkRepository.save(link);
+        // Rely on the unique constraint instead of a check-then-insert: a concurrent
+        // insert with the same code triggers a constraint violation, so we retry.
+        for (int attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+            Link link = new Link();
+            link.setOriginalUrl(originalUrl);
+            link.setShortCode(RandomStringUtils.insecure().nextAlphanumeric(SHORT_CODE_LENGTH));
+            try {
+                return linkRepository.saveAndFlush(link);
+            } catch (DataIntegrityViolationException collision) {
+                // Short code already taken; generate a new one and retry.
+            }
+        }
+        throw new IllegalStateException("Could not generate a unique short code after " + MAX_ATTEMPTS + " attempts");
     }
 
     public String getOriginalUrl(String shortCode) {
-        return linkRepository.findByShortCode(shortCode).map(Link::getOriginalUrl).orElseThrow(() -> new EntityNotFoundException("Link não encontrado"));
+        return linkRepository.findByShortCode(shortCode)
+                .map(Link::getOriginalUrl)
+                .orElseThrow(() -> new EntityNotFoundException("Link não encontrado"));
     }
 }
